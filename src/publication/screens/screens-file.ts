@@ -127,7 +127,8 @@ type SkipReason =
   | "invalid-capture"
   | "image-too-large"
   | "undecodable-image"
-  | "capture-cap";
+  | "capture-cap"
+  | "unstaged-file";
 
 const SKIP_REASONS: Record<SkipReason, string> = {
   "not-landed": "the screenshot is not in the export (it never landed or could not be copied)",
@@ -138,6 +139,8 @@ const SKIP_REASONS: Record<SkipReason, string> = {
   "image-too-large": "the image exceeds the server's 32 MiB read cap",
   "undecodable-image": "the image is not an 8-bit, non-interlaced PNG this client can hash",
   "capture-cap": `the run exceeds ${MAX_CAPTURES} captures`,
+  "unstaged-file":
+    "the page is a local file the run did not stage as a fixture, so its path may be the host's",
 };
 
 export const SCREEN_SKIPPED_CODE = "attest.publication.screen-skipped";
@@ -205,6 +208,15 @@ function validRoute(route: string): boolean {
   return route.startsWith("/") && !/[?#]/.test(route) && printable(route, MAX_ROUTE_BYTES);
 }
 
+/** Whether a `file:` page's route, encoded as the browser spelled it, is a fixture the run staged. */
+function stagedFixture(route: string, fixtures: ReadonlySet<string>): boolean {
+  try {
+    return fixtures.has(decodeURIComponent(route));
+  } catch {
+    return false;
+  }
+}
+
 function validViewport(viewport: { width: number; height: number }): boolean {
   return [viewport.width, viewport.height].every(
     (side) => Number.isInteger(side) && side > 0 && side <= MAX_VIEWPORT,
@@ -270,13 +282,14 @@ async function readImage(path: string): Promise<Buffer | null> {
  * page facts contributes nothing and is not a skip.
  */
 export async function buildScreensDocument(opts: {
-  report: Pick<RunReport, "runId" | "scenarios">;
+  report: Pick<RunReport, "runId" | "scenarios"> & Partial<Pick<RunReport, "engine">>;
   instances: ReadonlyMap<string, ScreensInstance>;
   exportDir: string;
   screens?: ScreensOptions;
 }): Promise<ScreensBuild> {
   const { report, instances, exportDir } = opts;
   validateScreensOptions(opts.screens);
+  const fixtures = new Set((report.engine?.fixtures ?? []).map((fixture) => fixture.location));
   const captures: Omit<ScreenCapture, "id">[] = [];
   // Parallel to captures: each one's host, read for site labels and dropped.
   const hosts: (string | undefined)[] = [];
@@ -307,6 +320,10 @@ export async function buildScreensDocument(opts: {
             }
             if (instance === undefined) {
               skip("unknown-instance", evidencePath);
+              continue;
+            }
+            if (page.file === true && !stagedFixture(page.route, fixtures)) {
+              skip("unstaged-file", evidencePath);
               continue;
             }
             const stepText = boundedText(step.stepText, MAX_STEP_TEXT_BYTES);

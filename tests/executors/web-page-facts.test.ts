@@ -61,6 +61,8 @@ describe("templateRoute", () => {
     ["refuses about:blank", "about:blank", null],
     ["refuses Chromium's synthetic error page", "chrome-error://chromewebdata/", null],
     ["refuses an unparseable URL", "not a url", null],
+    // fileRoute places these, whole, for the export to match against fixtures.
+    ["refuses a file page", "file:///fixtures/app/7/index.html", null],
   ];
   for (const [name, url, want] of cases) {
     it(name, () => {
@@ -103,12 +105,31 @@ describe("pageFactsFrom", () => {
     });
   });
 
+  it("keeps a file page's whole session path and records no host", () => {
+    const page = pageFactsFrom(answer({ href: "file:///fixtures/my app/7/index.html?x=1#top" }));
+    expect(subActionPageSchema.parse(page)).toEqual({
+      // Encoded like an http route and never templated: the export matches it
+      // against the fixture locations the run staged.
+      route: "/fixtures/my%20app/7/index.html",
+      file: true,
+      title: "Verify email",
+      viewport: { width: 1280, height: 800 },
+      alert: true,
+      structHash: createHash("sha256").update(outline).digest("hex").slice(0, 16),
+    });
+  });
+
   it("states no structure for an empty outline instead of hashing nothing", () => {
     expect(pageFactsFrom(answer({ outline: "" }))?.structHash).toBe("");
   });
 
   const unusable: Array<[string, unknown]> = [
     ["a non-http page", answer({ href: "about:blank" })],
+    ["a file URL naming a server", answer({ href: "file://fileserver/share/index.html" })],
+    [
+      "a file path over the route bound",
+      answer({ href: `file:///fixtures/${"a/".repeat(300)}x.html` }),
+    ],
     ["a non-string answer", { title: "x" }],
     ["malformed JSON", "{"],
     ["a zero viewport", answer({ width: 0 })],

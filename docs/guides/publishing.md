@@ -91,6 +91,7 @@ Every match anywhere in the message counts, including the body of a squash merge
 The export also writes `screens.json`, a catalog of the screens the run captured, so a reader can show "every screenshot of the settings page" without parsing evidence paths.
 
 - **Web screenshots** get one entry each, placed by facts the web executor records beside the screenshot: the URL path with ids replaced by `:id`, the title, the viewport, whether an alert was showing, and a hash of the page's structure (landmarks, headings and controls, with all text and attribute values removed).
+- **Staged fixture pages** opened at a `file://` URL are placed by the fixture's location, such as `/fixtures/example/index.html`, with nothing replaced. A local file the run did not stage through `session.fixtures` is left out, because its path can name a folder on the machine that ran the browser.
 - **Emails and terminal screens** captured with the `screen` executor are included too, placed by `/mail/<slug>` or by their command line. See [Screens a browser does not show](rendered-screens.md).
 - **Grouping is deterministic.** Two screenshots are the same screen when they share a route and have either an equal structure hash or nearly identical pixels.
 

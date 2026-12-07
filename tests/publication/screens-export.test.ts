@@ -28,7 +28,9 @@ import {
   DARK,
   FLAT,
   type FixtureOptions,
+  HOST_FILE_ROUTE,
   PLAIN,
+  ROW0,
   ROW1,
   RUN_ID,
   S1,
@@ -463,6 +465,60 @@ describe("screens.json export", () => {
     );
     expect(doc.captures.length).toBeGreaterThan(0);
     expect(doc.captures.every((c) => c.origin === undefined)).toBe(true);
+  });
+
+  it("places a staged fixture's screenshots by its location and leaves out a file the run never staged", async () => {
+    const exported = await exportRun(writeFrozenRun({ facts: true, files: true }));
+    expect(exported.screens.path).toBe(join(exported.directory, "screens.json"));
+    const doc = readScreens(exported.directory);
+    expectCrossReferencesValid(doc, exported.directory);
+    expect(doc.captures.map((c) => [c.id, c.evidence_path, c.surface, c.route, c.origin])).toEqual([
+      [
+        "c000001",
+        `scenarios/${PLAIN}/violet/web/001-goto.png`,
+        "web",
+        "/fixtures/signup/index.html",
+        undefined,
+      ],
+      [
+        "c000002",
+        `scenarios/${PLAIN}/violet/web/002-act.png`,
+        "web",
+        "/fixtures/signup/verify%20email.html",
+        undefined,
+      ],
+      [
+        "c000003",
+        `scenarios/${ROW0}/violet/web/001-act.png`,
+        "web",
+        "/fixtures/signup/verify%20email.html",
+        undefined,
+      ],
+    ]);
+    expect(doc.groups.map((g) => [g.page, g.capture_ids])).toEqual([
+      ["/fixtures/signup/index.html", ["c000001"]],
+      ["/fixtures/signup/verify%20email.html", ["c000002", "c000003"]],
+    ]);
+    const detail = z.strictObject({
+      reason: z.string(),
+      count: z.number(),
+      examples: z.array(z.string()),
+    });
+    expect(exported.screens.diagnostics.map((d) => detail.parse(d.detail))).toEqual([
+      { reason: "not-landed", count: 1, examples: [`scenarios/${PLAIN}/violet/web/003-act.png`] },
+      {
+        reason: "undecodable-image",
+        count: 1,
+        examples: [`scenarios/${ROW1}/violet/web/001-act.png`],
+      },
+      { reason: "unstaged-file", count: 1, examples: [`scenarios/${PLAIN}/Tina/web/001-act.png`] },
+    ]);
+    // The unstaged page's path names the host's filesystem: no exported byte
+    // may carry it, not even the left-out screenshot's diagnostic.
+    const hostDirectory = HOST_FILE_ROUTE.split("/").slice(0, 3).join("/");
+    for (const path of exportPaths(exported.directory))
+      expect(readFileSync(join(exported.directory, path), "latin1")).not.toContain(hostDirectory);
+    expect(JSON.stringify(exported.screens.diagnostics)).not.toContain(hostDirectory);
   });
 
   it("names every left-out screenshot by reason and never emits it", async () => {

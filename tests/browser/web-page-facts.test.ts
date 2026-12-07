@@ -1,3 +1,8 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { type Browser, type Page, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -138,5 +143,24 @@ describe.skipIf(!enabled)("page facts outline — real Chromium", () => {
     );
     expect(dialog.structHash).not.toBe(base.structHash);
     expect(dialog.alert).toBe(false);
+  });
+
+  it("places a file page by its whole path, spelled so it decodes to the file's location", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "attest-file-page-"));
+    try {
+      const file = join(directory, "my app", "7", "index.html");
+      mkdirSync(join(directory, "my app", "7"), { recursive: true });
+      writeFileSync(file, alice());
+      await page.goto(pathToFileURL(file).href);
+      const answer: unknown = await page.evaluate(PAGE_FACTS_EXPRESSION);
+      const result = pageFactsFrom(answer);
+      expect(result?.file).toBe(true);
+      expect(result?.host).toBeUndefined();
+      // The export decodes the route to match a staged fixture's location.
+      expect(decodeURIComponent(result?.route ?? "")).toBe(file);
+    } finally {
+      await page.goto("http://sut.example/projects");
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

@@ -71,7 +71,8 @@ export type SubActionResolvedAction = z.infer<typeof subActionResolvedActionSche
  * publication's run map (`screens.json`) places the screenshot by these. Every
  * field is data-free, because the map groups one screen across personas:
  *  - `route` is the URL path only, with id-like segments templated to `:id`
- *    and type-prefixed ids to `<type>_:id`;
+ *    and type-prefixed ids to `<type>_:id` (a `file:` page keeps its whole
+ *    path, see `file`);
  *  - `structHash` is 16 hex of sha256 over an accessibility outline with every
  *    text and attribute value stripped, or `""` when the page had none;
  *  - `title` is `document.title`, redacted like the label.
@@ -97,6 +98,12 @@ export const subActionPageSchema = z.strictObject({
    * names.
    */
   host: z.string().min(1).max(255).optional(),
+  /**
+   * The page was a `file:` URL, so `route` is its whole session path. The
+   * export publishes it only when that path is a fixture the run staged: any
+   * other file path may name the host's filesystem.
+   */
+  file: z.literal(true).optional(),
 });
 
 export type SubActionPage = z.infer<typeof subActionPageSchema>;

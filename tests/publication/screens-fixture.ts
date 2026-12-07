@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -30,7 +31,14 @@ interface Shot {
 interface SubActionSpec {
   label: string;
   status?: "completed" | "failed" | "timeout";
-  page?: { route: string; title: string; structHash: string; alert?: boolean; host?: string };
+  page?: {
+    route: string;
+    title: string;
+    structHash: string;
+    alert?: boolean;
+    host?: string;
+    file?: true;
+  };
   shot: Shot;
 }
 
@@ -67,6 +75,7 @@ function subActionRecord(spec: SubActionSpec, seq: number) {
             alert: spec.page.alert ?? false,
             structHash: spec.page.structHash,
             ...(spec.page.host === undefined ? {} : { host: spec.page.host }),
+            ...(spec.page.file === undefined ? {} : { file: spec.page.file }),
           },
         }),
   };
@@ -152,7 +161,21 @@ export interface FixtureOptions {
   hosts?: boolean | "app-only";
   /** With `hosts: true`, also move the outline's first row to a second third party, with the banner's pixels. */
   secondThirdParty?: boolean;
+  /**
+   * Every page is a `file:` page: the signup pages are the fixtures in
+   * {@link STAGED_FIXTURES}, and Tina's banner is a file the run never staged,
+   * at {@link HOST_FILE_ROUTE}.
+   */
+  files?: boolean;
 }
+
+/** Fixture locations the `files` run staged, by the route its http twin uses. */
+export const STAGED_FIXTURES: Record<string, string> = {
+  "/signup": "/fixtures/signup/index.html",
+  "/signup/verify": "/fixtures/signup/verify email.html",
+};
+/** A page outside every staged fixture, as a browser running on the host would open it. */
+export const HOST_FILE_ROUTE = "/Users/violet/src/signup/verify.html";
 
 export const APP_HOST = "app.example:3000";
 export const THIRD_PARTY_HOST = "slack.example";
@@ -161,20 +184,24 @@ export const SECOND_THIRD_PARTY_HOST = "mail.example";
 function scenarios(opts: FixtureOptions): Array<[string, string, StepSpec[]]> {
   const thirdParty = opts.hosts === true;
   const secondThirdParty = thirdParty && opts.secondThirdParty === true;
+  const fileRoute = (route: string, alert: boolean) =>
+    alert ? HOST_FILE_ROUTE : new URL(`file://${STAGED_FIXTURES[route]}`).pathname;
   const page = (route: string, title: string, structHash: string, alert = false, host?: string) =>
-    opts.facts
-      ? {
-          page: {
-            route,
-            title,
-            structHash,
-            alert,
-            ...(opts.hosts
-              ? { host: host ?? (alert && thirdParty ? THIRD_PARTY_HOST : APP_HOST) }
-              : {}),
-          },
-        }
-      : {};
+    opts.facts && opts.files
+      ? { page: { route: fileRoute(route, alert), title, structHash, alert, file: true as const } }
+      : opts.facts
+        ? {
+            page: {
+              route,
+              title,
+              structHash,
+              alert,
+              ...(opts.hosts
+                ? { host: host ?? (alert && thirdParty ? THIRD_PARTY_HOST : APP_HOST) }
+                : {}),
+            },
+          }
+        : {};
   return [
     [
       PLAIN,
@@ -364,6 +391,15 @@ export function writeFrozenRun(root: string, opts: FixtureOptions): string {
       name: "@sageox/attest",
       version: "1.0.0",
       corpusHash: CORPUS_HASH,
+      ...(opts.files
+        ? {
+            fixtures: Object.values(STAGED_FIXTURES).map((location) => ({
+              location,
+              size: 0,
+              sha256: createHash("sha256").digest("hex"),
+            })),
+          }
+        : {}),
       corpusRoot: "acceptance",
     },
     createdAt: STARTED_AT,

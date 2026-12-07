@@ -62,6 +62,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Shuru host/guest protocol moves to revision 8. A checkpoint carrying an
   older session daemon is refused at the handshake.
 
+### Fixed
+
+- Screenshots of a page staged with `session.fixtures` and opened at a
+  `file://` URL now show in published Flows. The run map places them by the
+  fixture's location, such as `/fixtures/example/index.html`. A local file the
+  run did not stage is left out of `screens.json` and counted in
+  `screens.diagnostics`, because its path can name a folder on your machine.
+
 ## [0.0.23] - 2026-11-30
 
 ## [0.1.0] - 2026-12-04

@@ -148,7 +148,8 @@ function templateSegment(segment: string): string {
  * The map route for a page URL: the path only (query, fragment and userinfo
  * are where apps park tokens), id-like segments templated to `:id`, cut on a
  * segment boundary within `MAX_ROUTE_BYTES`. `null` for a non-http(s) page
- * (`about:blank`, `chrome-error://`).
+ * (`about:blank`, `chrome-error://`, a `file:` page, which {@link fileRoute}
+ * places).
  */
 export function templateRoute(rawUrl: string): string | null {
   let url: URL;
@@ -167,6 +168,24 @@ export function templateRoute(rawUrl: string): string | null {
   return route;
 }
 
+/**
+ * The route for a `file:` page: its whole session path, encoded as the URL
+ * spells it. Nothing is templated or cut, because the export publishes the
+ * page only when this names a fixture the run staged, and any other file path
+ * may name the host's filesystem. `null` for a path over the bound or a file
+ * URL naming a server.
+ */
+function fileRoute(rawUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "file:" || url.host !== "") return null;
+  return Buffer.byteLength(url.pathname) <= MAX_ROUTE_BYTES ? url.pathname : null;
+}
+
 /** Decodes one document snapshot, or `undefined` if its facts or URL are unusable. */
 export function pageFactsFrom(answer: unknown): SubActionPage | undefined {
   if (typeof answer !== "string") return undefined;
@@ -179,11 +198,7 @@ export function pageFactsFrom(answer: unknown): SubActionPage | undefined {
   const parsed = answerSchema.safeParse(decoded);
   if (!parsed.success) return undefined;
   const { href, title, width, height, alert, outline } = parsed.data;
-  const route = templateRoute(href);
-  if (route === null) return undefined;
-  return {
-    route,
-    host: new URL(href).host.toLowerCase(),
+  const facts = {
     title,
     viewport: { width, height },
     alert,
@@ -192,4 +207,8 @@ export function pageFactsFrom(answer: unknown): SubActionPage | undefined {
     structHash:
       outline === "" ? "" : createHash("sha256").update(outline).digest("hex").slice(0, 16),
   };
+  const route = templateRoute(href);
+  if (route !== null) return { route, host: new URL(href).host.toLowerCase(), ...facts };
+  const path = fileRoute(href);
+  return path === null ? undefined : { route: path, file: true, ...facts };
 }
